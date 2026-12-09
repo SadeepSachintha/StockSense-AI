@@ -119,7 +119,7 @@ class MultiTenantScopeTest extends TestCase
             'phone' => '654321'
         ]);
 
-        $response = $this->withSession(['tenant_id' => 'tenant_a'])
+        $response = $this->withSession(['tenant_id' => 'tenant_a', 'user_id' => 1, 'user_role' => 'owner'])
             ->postJson('/api/products', [
                 'products' => [
                     [
@@ -179,7 +179,7 @@ class MultiTenantScopeTest extends TestCase
             'lead_time_days' => 4
         ]);
 
-        $response = $this->withSession(['tenant_id' => 'tenant_a'])
+        $response = $this->withSession(['tenant_id' => 'tenant_a', 'user_id' => 1, 'user_role' => 'owner'])
             ->putJson("/api/products/{$product->id}/replenish", [
                 'quantity' => 40
             ]);
@@ -224,7 +224,7 @@ class MultiTenantScopeTest extends TestCase
             'supplier_id' => 1
         ]);
 
-        $response = $this->withSession(['tenant_id' => 'tenant_a'])
+        $response = $this->withSession(['tenant_id' => 'tenant_a', 'user_id' => 1, 'user_role' => 'owner'])
             ->postJson("/api/products", [
                 'sku' => 'SKU-UPSERT-1',
                 'name' => 'Updated Product Name',

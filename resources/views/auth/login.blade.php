@@ -145,7 +145,6 @@
             id="passwordInput"
             class="admin-input" 
             placeholder="••••••••" 
-            value="password"
             style="width:100%;box-sizing:border-box;padding-right:2.5rem" 
             required
           >
@@ -164,6 +163,7 @@
     </form>
 
     <div style="margin-top:1.75rem;padding-top:1.5rem;border-top:1px dashed rgba(255,255,255,0.08);text-align:center">
+      @if(app()->environment('local'))
       <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;margin-bottom:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Quick Demo Pre-fills</div>
       <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:0.5rem;margin-bottom:1.25rem;">
         <button type="button" class="demo-pill" onclick="preFillDemo('owner')">
@@ -181,8 +181,9 @@
           Cashier Account
         </button>
       </div>
+      @endif
       <div style="font-size:0.7rem;color:var(--text-muted)">
-        A product of <a href="https://ss-labz.pages.dev/" target="_blank" style="color:var(--accent-purple);text-decoration:none;font-weight:600;transition:color 0.2s;" onmouseover="this.style.color='#a78bfa'" onmouseout="this.style.color='#8b5cf6'">SS Labz</a>
+        A product of <a href="https://ss-labz.pages.dev/" target="_blank" rel="noopener noreferrer" style="color:var(--accent-purple);text-decoration:none;font-weight:600;transition:color 0.2s;" onmouseover="this.style.color='#a78bfa'" onmouseout="this.style.color='#8b5cf6'">SS Labz</a>
       </div>
     </div>
   </div>

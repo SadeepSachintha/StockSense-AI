@@ -37,6 +37,12 @@ return [
 
     'predictor' => [
         'url' => env('FORECAST_SERVICE_URL', 'http://127.0.0.1:8000'),
+        'api_key' => env('FORECAST_SERVICE_API_KEY'),
+    ],
+
+    'api' => [
+        'token' => env('STOCKSENSE_API_TOKEN'),
+        'admin_token' => env('STOCKSENSE_ADMIN_API_TOKEN'),
     ],
 
 ];

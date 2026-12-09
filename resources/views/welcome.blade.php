@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>StockSense AI - Predictive Inventory & Demand Forecasting SaaS</title>
   <link rel="stylesheet" href="/style.css?v={{ time() }}">
   <!-- Load Vue 3 and Chart.js from CDN -->
   <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
-    window.userRole = "{{ session('user_role', 'owner') }}";
-    window.userName = "{{ session('user_name', 'System Operator') }}";
-    window.tenantName = "{{ session('tenant_id') && \Schema::hasTable('tenants') ? (\App\Models\Tenant::find(session('tenant_id'))?->name ?? 'Global Goods Retailers') : 'Global Goods Retailers' }}";
-    window.subscriptionTier = "{{ session('tenant_id') && \Schema::hasTable('tenants') ? (\App\Models\Tenant::find(session('tenant_id'))?->subscription_tier ?? 'premium') : 'premium' }}";
-    window.tenantId = "{{ session('tenant_id', 'tenant_001') }}";
+    window.userRole = @js(session('user_role', 'owner'));
+    window.userName = @js(session('user_name', 'System Operator'));
+    window.tenantName = @js(session('tenant_id') && \Schema::hasTable('tenants') ? (\App\Models\Tenant::find(session('tenant_id'))?->name ?? 'Global Goods Retailers') : 'Global Goods Retailers');
+    window.subscriptionTier = @js(session('tenant_id') && \Schema::hasTable('tenants') ? (\App\Models\Tenant::find(session('tenant_id'))?->subscription_tier ?? 'premium') : 'premium');
+    window.tenantId = @js(session('tenant_id', 'tenant_001'));
   </script>
 </head>
 <body>
@@ -161,15 +162,18 @@
           </div>
         </div>
         <div style="display:flex;gap:0.5rem;margin-top:0.75rem">
-          <a href="/logout" class="btn-primary" style="flex:1;justify-content:center;font-size:0.7rem;gap:0.25rem;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.25);color:#fb7185;padding:0.45rem 0.2rem">
-            <svg style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2" viewBox="0 0 24 24">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
-            </svg>
-            Logout
-          </a>
+          <form method="POST" action="/logout" style="flex:1;display:flex;">
+            @csrf
+            <button type="submit" class="btn-primary" style="flex:1;justify-content:center;font-size:0.7rem;gap:0.25rem;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.25);color:#fb7185;padding:0.45rem 0.2rem">
+              <svg style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2" viewBox="0 0 24 24">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+              </svg>
+              Logout
+            </button>
+          </form>
         </div>
         <div class="branding-footer" style="margin-top: 1rem; text-align: center; font-size: 0.75rem; color: var(--text-muted);">
-          A product of <a href="https://ss-labz.pages.dev/" target="_blank" style="color: var(--accent-purple); text-decoration: none; font-weight: 500; transition: color 0.3s;" onmouseover="this.style.color='#a78bfa'" onmouseout="this.style.color='#8b5cf6'">SS Labz</a>
+          A product of <a href="https://ss-labz.pages.dev/" target="_blank" rel="noopener noreferrer" style="color: var(--accent-purple); text-decoration: none; font-weight: 500; transition: color 0.3s;" onmouseover="this.style.color='#a78bfa'" onmouseout="this.style.color='#8b5cf6'">SS Labz</a>
         </div>
       </div>
     </aside>
@@ -1772,7 +1776,12 @@
         <div style="background:#ffffff;padding:1.5rem;border-radius:8px;margin-bottom:1.5rem;display:flex;flex-direction:column;align-items:center;border:1px solid rgba(255,255,255,0.05);">
           <div style="color:#000000;font-family:monospace;font-size:10px;font-weight:bold;margin-bottom:0.25rem;text-transform:uppercase;letter-spacing:0.05em;">* @{{ activeTenantId.toUpperCase() }} *</div>
           <div style="color:#000000;font-family:'Outfit';font-weight:700;font-size:12px;margin-bottom:0.5rem;text-align:center;">@{{ barcodeModalProduct.name }}</div>
-          <div style="width:100%;max-width:280px;background:#ffffff;" v-html="getBarcodeSVG(barcodeModalProduct.sku)"></div>
+          <div style="width:100%;max-width:280px;background:#ffffff;">
+            <svg v-if="getBarcodeData(barcodeModalProduct.sku).bars.length" width="100%" height="75" :viewBox="'0 0 ' + getBarcodeData(barcodeModalProduct.sku).width + ' 75'" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;">
+              <rect v-for="(bar, idx) in getBarcodeData(barcodeModalProduct.sku).bars" :key="idx" :x="bar.x" y="5" :width="bar.width" height="45" fill="black" />
+              <text :x="getBarcodeData(barcodeModalProduct.sku).textX" y="65" font-family="monospace" font-size="11" text-anchor="middle" fill="black" font-weight="bold">@{{ getBarcodeData(barcodeModalProduct.sku).label }}</text>
+            </svg>
+          </div>
           <div style="color:#000000;font-family:'Outfit';font-weight:800;font-size:13px;margin-top:0.4rem;">LKR @{{ barcodeModalProduct.price.toFixed(2) }}</div>
         </div>
 
@@ -1811,7 +1820,12 @@
       <div v-if="barcodePrintQty === 'single'" class="barcode-sticker-print-cell">
         <div style="font-size:9px;font-weight:bold;font-family:monospace;text-transform:uppercase;">STOCKSENSE STORE</div>
         <div style="font-size:11px;font-weight:bold;margin:2px 0;">@{{ barcodeModalProduct.name }}</div>
-        <div style="width:100%;background:#ffffff;margin:2px 0;" v-html="getBarcodeSVG(barcodeModalProduct.sku)"></div>
+        <div style="width:100%;background:#ffffff;margin:2px 0;">
+          <svg v-if="getBarcodeData(barcodeModalProduct.sku).bars.length" width="100%" height="75" :viewBox="'0 0 ' + getBarcodeData(barcodeModalProduct.sku).width + ' 75'" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;">
+            <rect v-for="(bar, idx) in getBarcodeData(barcodeModalProduct.sku).bars" :key="idx" :x="bar.x" y="5" :width="bar.width" height="45" fill="black" />
+            <text :x="getBarcodeData(barcodeModalProduct.sku).textX" y="65" font-family="monospace" font-size="11" text-anchor="middle" fill="black" font-weight="bold">@{{ getBarcodeData(barcodeModalProduct.sku).label }}</text>
+          </svg>
+        </div>
         <div style="font-size:11px;font-weight:bold;margin-top:2px;">LKR @{{ barcodeModalProduct.price.toFixed(2) }}</div>
       </div>
 
@@ -1820,7 +1834,12 @@
         <div v-for="n in 30" :key="n" class="barcode-sticker-print-cell">
           <div style="font-size:9px;font-weight:bold;font-family:monospace;text-transform:uppercase;">STOCKSENSE STORE</div>
           <div style="font-size:10px;font-weight:bold;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@{{ barcodeModalProduct.name }}</div>
-          <div style="width:100%;background:#ffffff;margin:2px 0;" v-html="getBarcodeSVG(barcodeModalProduct.sku)"></div>
+          <div style="width:100%;background:#ffffff;margin:2px 0;">
+            <svg v-if="getBarcodeData(barcodeModalProduct.sku).bars.length" width="100%" height="75" :viewBox="'0 0 ' + getBarcodeData(barcodeModalProduct.sku).width + ' 75'" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;">
+              <rect v-for="(bar, idx) in getBarcodeData(barcodeModalProduct.sku).bars" :key="idx" :x="bar.x" y="5" :width="bar.width" height="45" fill="black" />
+              <text :x="getBarcodeData(barcodeModalProduct.sku).textX" y="65" font-family="monospace" font-size="11" text-anchor="middle" fill="black" font-weight="bold">@{{ getBarcodeData(barcodeModalProduct.sku).label }}</text>
+            </svg>
+          </div>
           <div style="font-size:10px;font-weight:bold;margin-top:2px;">LKR @{{ barcodeModalProduct.price.toFixed(2) }}</div>
         </div>
       </template>

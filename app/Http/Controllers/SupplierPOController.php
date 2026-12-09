@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Product;
 use App\Models\PurchaseOrder;
-use Illuminate\Http\Request;
+use App\Services\TenantManager;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 class SupplierPOController extends Controller
 {
@@ -21,7 +23,7 @@ class SupplierPOController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data' => $orders
+            'data' => $orders,
         ]);
     }
 
@@ -30,14 +32,14 @@ class SupplierPOController extends Controller
      */
     public function dispatch(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'supplier_id' => 'required|exists:suppliers,id',
-            'quantity' => 'required|integer|min:1',
-            'message_body' => 'required|string'
-        ]);
+        $tenantId = app(TenantManager::class)->getTenantIdOrFail();
 
-        $tenantId = session('tenant_id') ?? $request->header('X-Tenant-ID') ?? 'tenant_001';
+        $validated = $request->validate([
+            'product_id' => ['required', Rule::exists('products', 'id')->where('tenant_id', $tenantId)],
+            'supplier_id' => ['required', Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId)],
+            'quantity' => 'required|integer|min:1',
+            'message_body' => 'required|string|max:2000',
+        ]);
 
         $po = PurchaseOrder::create([
             'tenant_id' => $tenantId,
@@ -45,20 +47,27 @@ class SupplierPOController extends Controller
             'supplier_id' => $validated['supplier_id'],
             'quantity' => $validated['quantity'],
             'status' => 'dispatched',
-            'message_body' => $validated['message_body']
+            'message_body' => $validated['message_body'],
         ]);
 
-        $product = Product::find($validated['product_id']);
         $supplier = $po->supplier;
-
-        // Log Simulated Alert transmission based on supplier communication channels
         $channel = $supplier ? $supplier->alert_channel : 'Email';
-        Log::info("STOCKSENSE DISPATCH: Sent restock PO #{$po->id} to supplier '{$supplier->name}' ({$supplier->email}) via {$channel}. Qty: {$validated['quantity']} units.");
+        $safeSupplierName = str_replace(["\r", "\n"], ' ', (string) ($supplier?->name ?? 'Unknown'));
+        $safeSupplierEmail = str_replace(["\r", "\n"], ' ', (string) ($supplier?->email ?? ''));
+
+        Log::info('STOCKSENSE DISPATCH: Sent restock PO', [
+            'po_id' => $po->id,
+            'tenant_id' => $tenantId,
+            'supplier_name' => $safeSupplierName,
+            'supplier_email' => $safeSupplierEmail,
+            'channel' => $channel,
+            'quantity' => $validated['quantity'],
+        ]);
 
         return response()->json([
             'status' => 'success',
-            'message' => "Purchase Order #{$po->id} successfully dispatched to {$supplier->name}.",
-            'data' => $po->load(['product', 'supplier'])
+            'message' => "Purchase Order #{$po->id} successfully dispatched to {$safeSupplierName}.",
+            'data' => $po->load(['product', 'supplier']),
         ], 201);
     }
 
@@ -67,38 +76,49 @@ class SupplierPOController extends Controller
      */
     public function receive(Request $request, string $id): JsonResponse
     {
-        $po = PurchaseOrder::findOrFail($id);
-
-        if ($po->status === 'received') {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'This purchase order has already been marked as received.'
-            ], 400);
-        }
-
-        \DB::beginTransaction();
         try {
-            // Update PO status
-            $po->update(['status' => 'received']);
+            $result = DB::transaction(function () use ($id) {
+                $po = PurchaseOrder::whereKey($id)->lockForUpdate()->firstOrFail();
 
-            // Increment product stock
-            if ($po->product) {
-                $po->product->increment('current_stock', $po->quantity);
+                if ($po->status === 'received') {
+                    return ['already_received' => true, 'po' => $po];
+                }
+
+                $po->update(['status' => 'received']);
+
+                if ($po->product) {
+                    $po->product->increment('current_stock', $po->quantity);
+                }
+
+                return ['already_received' => false, 'po' => $po];
+            });
+
+            if ($result['already_received']) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'This purchase order has already been marked as received.',
+                ], 400);
             }
 
-            \DB::commit();
+            $po = $result['po'];
+
+            return response()->json([
+                'status' => 'success',
+                'message' => "Purchase Order #{$po->id} marked as received. Stock incremented by {$po->quantity} units.",
+                'data' => $po->load(['product', 'supplier']),
+            ]);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            \DB::rollBack();
+            Log::error('Failed to receive purchase order', [
+                'po_id' => $id,
+                'error' => $e->getMessage(),
+            ]);
+
             return response()->json([
                 'status' => 'error',
-                'message' => 'Failed to receive stock: ' . $e->getMessage()
+                'message' => 'Failed to receive purchase order.',
             ], 500);
         }
-
-        return response()->json([
-            'status' => 'success',
-            'message' => "Purchase Order #{$po->id} marked as received. Stock incremented by {$po->quantity} units.",
-            'data' => $po->load(['product', 'supplier'])
-        ]);
     }
 }

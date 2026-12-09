@@ -1,6 +1,6 @@
 const { createApp, ref, computed, onMounted, watch } = Vue;
 
-const getCode39SVG = (value) => {
+const getCode39Data = (value) => {
   const code39Map = {
     '0': '000110100', '1': '100100001', '2': '001100001', '3': '101100000',
     '4': '000110001', '5': '100110000', '6': '001110000', '7': '000100101',
@@ -14,34 +14,49 @@ const getCode39SVG = (value) => {
     '-': '010000101', '.': '110000010', ' ': '011000010', '*': '010010100',
     '$': '010101000', '/': '010100010', '+': '010001010', '%': '000101010'
   };
-  
-  if (!value) return '';
-  const text = '*' + value.toUpperCase() + '*';
-  let svgPaths = '';
+
+  if (!value) {
+    return { width: 100, textX: 50, label: '', bars: [] };
+  }
+
+  const label = String(value).toUpperCase();
+  const text = '*' + label + '*';
+  const bars = [];
   let x = 10;
-  const height = 45;
-  
+
   for (let i = 0; i < text.length; i++) {
     const char = text[i];
     const pattern = code39Map[char] || code39Map[' '];
-    
+
     for (let j = 0; j < 9; j++) {
       const isBar = (j % 2 === 0);
       const isWide = (pattern[j] === '1');
       const width = isWide ? 3 : 1;
-      
+
       if (isBar) {
-        svgPaths += `<rect x="${x}" y="5" width="${width}" height="${height}" fill="black" />`;
+        bars.push({ x, width });
       }
       x += width;
     }
     x += 1;
   }
-  
-  return `<svg width="100%" height="75" viewBox="0 0 ${x + 10} 75" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;">
-    ${svgPaths}
-    <text x="${(x + 20) / 2}" y="65" font-family="monospace" font-size="11" text-anchor="middle" fill="black" font-weight="bold">${value.toUpperCase()}</text>
-  </svg>`;
+
+  return {
+    width: x + 10,
+    textX: (x + 20) / 2,
+    label,
+    bars
+  };
+};
+
+const csrfHeaders = (extra = {}) => {
+  const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+  return {
+    'Accept': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+    ...(token ? { 'X-CSRF-TOKEN': token } : {}),
+    ...extra
+  };
 };
 
 window.vm = createApp({
@@ -62,7 +77,7 @@ window.vm = createApp({
     const activeTab = ref(initialTab);
     const systemStatus = ref('ETL Pipeline: Success');
     const systemStatusClass = ref('emerald');
-    const activeTenantId = ref(new URLSearchParams(window.location.search).get('tenant_id') || localStorage.getItem('active_tenant_id') || 'tenant_001');
+    const activeTenantId = ref(window.tenantId || 'tenant_001');
 
     // Tenant Administration UI bindings
     const tenantsList = ref([]);
@@ -401,7 +416,7 @@ window.vm = createApp({
     // Load Live products list on boot
     const fetchLiveProducts = async () => {
       try {
-        const res = await fetch(`/api/products?tenant_id=${activeTenantId.value}`);
+        const res = await fetch('/api/products', { headers: csrfHeaders() });
         const data = await res.json();
         
         if (data.status === 'success') {
@@ -466,7 +481,7 @@ window.vm = createApp({
       systemStatusClass.value = 'warning';
 
       try {
-        const res = await fetch(`/api/products/${sku.id}/forecast?tenant_id=${activeTenantId.value}`);
+        const res = await fetch(`/api/products/${sku.id}/forecast`, { headers: csrfHeaders() });
         const data = await res.json();
         
         if (data.status === 'success') {
@@ -525,12 +540,11 @@ window.vm = createApp({
       
       try {
         // Call the real /api/products/ingest endpoint in the cloud
-        const res = await fetch(`/api/products/ingest?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/products/ingest', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({
             transactions: [
               {
@@ -619,10 +633,9 @@ window.vm = createApp({
         try {
           const res = await fetch(`/api/products/${sku.id}/replenish`, {
             method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            },
+            headers: csrfHeaders({
+              'Content-Type': 'application/json'
+            }),
             body: JSON.stringify({ quantity: sku.reorderQty })
           });
           const data = await res.json();
@@ -995,13 +1008,11 @@ window.vm = createApp({
       systemStatusClass.value = "warning";
 
       try {
-        const res = await fetch(`/api/products/ingest?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/products/ingest', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify(payload)
         });
 
@@ -1066,13 +1077,11 @@ window.vm = createApp({
 
     const submitNewProduct = async () => {
       try {
-        const res = await fetch(`/api/products?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/products', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify(newProductData.value)
         });
         const data = await res.json();
@@ -1191,13 +1200,11 @@ window.vm = createApp({
 
     const submitNewProductBatch = async () => {
       try {
-        const res = await fetch(`/api/products?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/products', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ products: batchProductList.value })
         });
         const data = await res.json();
@@ -1261,9 +1268,27 @@ window.vm = createApp({
       document.body.removeChild(link);
     };
 
+    const sanitizeCsvCell = (val) => {
+      const str = String(val ?? '').trim();
+      return /^[=+\-@\t\r]/.test(str) ? "'" + str : str;
+    };
+
     const handleCSVUpload = (event) => {
       const file = event.target.files[0];
       if (!file) return;
+
+      const allowedTypes = ['text/csv', 'application/vnd.ms-excel', 'text/plain', ''];
+      if (!file.name.toLowerCase().endsWith('.csv') || !allowedTypes.includes(file.type)) {
+        alert("Invalid file type. Please upload a .csv file.");
+        event.target.value = '';
+        return;
+      }
+
+      if (file.size > 2 * 1024 * 1024) {
+        alert("CSV file exceeds the 2 MB maximum size limit.");
+        event.target.value = '';
+        return;
+      }
 
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -1272,6 +1297,11 @@ window.vm = createApp({
           const lines = content.split(/\r?\n/);
           if (lines.length <= 1) {
             alert("The uploaded CSV file is empty.");
+            return;
+          }
+
+          if (lines.length > 501) {
+            alert("CSV exceeds the maximum limit of 500 product rows per import.");
             return;
           }
 
@@ -1284,9 +1314,9 @@ window.vm = createApp({
             if (cols.length < 2) continue;
 
             parsedList.push({
-              name: cols[0] || '',
-              sku: cols[1] || '',
-              category: cols[2] || '',
+              name: sanitizeCsvCell(cols[0] || ''),
+              sku: sanitizeCsvCell(cols[1] || ''),
+              category: sanitizeCsvCell(cols[2] || ''),
               price: parseFloat(cols[3]) || 9.99,
               current_stock: parseInt(cols[4]) || 50,
               safety_stock: parseInt(cols[5]) || 15,
@@ -1324,7 +1354,7 @@ window.vm = createApp({
     // Tenants management actions
     const fetchTenants = async () => {
       try {
-        const res = await fetch('/api/tenants');
+        const res = await fetch('/api/tenants', { headers: csrfHeaders() });
         const data = await res.json();
         if (data.status === 'success') {
           tenantsList.value = data.data;
@@ -1346,10 +1376,9 @@ window.vm = createApp({
       try {
         const res = await fetch('/api/tenants', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify(newTenant.value)
         });
         const data = await res.json();
@@ -1379,7 +1408,7 @@ window.vm = createApp({
     const fetchTenantUsers = async () => {
       if (!selectedProvisionTenantId.value) return;
       try {
-        const res = await fetch(`/api/tenants/${selectedProvisionTenantId.value}/users`);
+        const res = await fetch(`/api/tenants/${selectedProvisionTenantId.value}/users`, { headers: csrfHeaders() });
         const data = await res.json();
         if (data.status === 'success') {
           tenantUsersList.value = data.data;
@@ -1399,10 +1428,9 @@ window.vm = createApp({
       try {
         const res = await fetch(`/api/tenants/${selectedProvisionTenantId.value}/users`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -1431,9 +1459,7 @@ window.vm = createApp({
       try {
         const res = await fetch(`/api/tenant-users/${userId}`, {
           method: 'DELETE',
-          headers: {
-            'Accept': 'application/json'
-          }
+          headers: csrfHeaders()
         });
         const data = await res.json();
         if (data.status === 'success') {
@@ -1458,10 +1484,9 @@ window.vm = createApp({
       try {
         const res = await fetch(`/api/tenants/${tenant.id}`, {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ status: targetStatus })
         });
         const data = await res.json();
@@ -1478,10 +1503,9 @@ window.vm = createApp({
       try {
         const res = await fetch(`/api/tenants/${tenant.id}`, {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ subscription_tier: tier })
         });
         const data = await res.json();
@@ -1496,7 +1520,7 @@ window.vm = createApp({
 
     const fetchActiveTenantSettings = async () => {
       try {
-        const res = await fetch(`/api/tenants/${activeTenantId.value}`);
+        const res = await fetch('/api/tenant/settings', { headers: csrfHeaders() });
         const data = await res.json();
         if (data.status === 'success') {
           const parsedRate = parseFloat(data.data.tax_rate);
@@ -1509,7 +1533,7 @@ window.vm = createApp({
 
     const fetchSuppliers = async () => {
       try {
-        const res = await fetch(`/api/suppliers?tenant_id=${activeTenantId.value}`);
+        const res = await fetch('/api/suppliers', { headers: csrfHeaders() });
         const data = await res.json();
         if (data.status === 'success') {
           suppliersList.value = data.data;
@@ -1525,13 +1549,11 @@ window.vm = createApp({
         return;
       }
       try {
-        const res = await fetch(`/api/suppliers?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/suppliers', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify(newSupplier.value)
         });
         const data = await res.json();
@@ -1564,10 +1586,9 @@ window.vm = createApp({
       try {
         const res = await fetch(`/api/tenants/${tenant.id}`, {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ tax_rate: parseFloat(newTaxRate) })
         });
         const data = await res.json();
@@ -1590,10 +1611,7 @@ window.vm = createApp({
 
     const switchTenantContext = async (tenantId) => {
       activeTenantId.value = tenantId;
-      localStorage.setItem('active_tenant_id', tenantId);
       localStorage.setItem('tenant_settings_updated', Date.now().toString());
-      const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname + `?tenant_id=${tenantId}`;
-      window.history.pushState({ path: newurl }, '', newurl);
       
       skus.value = [];
       selectedSkuId.value = '';
@@ -1628,7 +1646,7 @@ window.vm = createApp({
 
     const fetchActiveShift = async () => {
       try {
-        const res = await fetch(`/api/shifts/active?tenant_id=${activeTenantId.value}`);
+        const res = await fetch('/api/shifts/active', { headers: csrfHeaders() });
         const data = await res.json();
         if (data.status === 'success') {
           activeShift.value = data.data;
@@ -1648,13 +1666,11 @@ window.vm = createApp({
         return;
       }
       try {
-        const res = await fetch(`/api/shifts/open?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/shifts/open', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ opening_float: parseFloat(openingFloat.value || 0) })
         });
         const data = await res.json();
@@ -1676,13 +1692,11 @@ window.vm = createApp({
         return;
       }
       try {
-        const res = await fetch(`/api/shifts/close?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/shifts/close', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ actual_cash: parseFloat(actualCashCounted.value || 0) })
         });
         const data = await res.json();
@@ -1717,8 +1731,8 @@ window.vm = createApp({
       showBarcodeModal.value = true;
     };
 
-    const getBarcodeSVG = (sku) => {
-      return getCode39SVG(sku);
+    const getBarcodeData = (sku) => {
+      return getCode39Data(sku);
     };
 
     const transactionHistory = ref([]);
@@ -1726,7 +1740,7 @@ window.vm = createApp({
 
     const fetchTransactionHistory = async () => {
       try {
-        const res = await fetch(`/api/transactions?tenant_id=${activeTenantId.value}`);
+        const res = await fetch('/api/transactions', { headers: csrfHeaders() });
         const data = await res.json();
         if (data.status === 'success') {
           transactionHistory.value = data.data;
@@ -1839,13 +1853,11 @@ window.vm = createApp({
       const discountedPrice = Math.round(originalPrice * (1 - percent / 100));
 
       try {
-        const res = await fetch(`/api/products/${productId}/price?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch(`/api/products/${productId}/price`, {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ price: discountedPrice })
         });
         const data = await res.json();
@@ -1875,10 +1887,8 @@ window.vm = createApp({
 
     const fetchPurchaseOrders = async () => {
       try {
-        const res = await fetch(`/api/purchase-orders?tenant_id=${activeTenantId.value}`, {
-          headers: {
-            'X-Tenant-ID': activeTenantId.value
-          }
+        const res = await fetch('/api/purchase-orders', {
+          headers: csrfHeaders()
         });
         const data = await res.json();
         if (data.status === 'success') {
@@ -1921,13 +1931,11 @@ Inventory Management Team`;
     const dispatchPurchaseOrder = async () => {
       if (!activePOProduct.value) return;
       try {
-        const res = await fetch(`/api/purchase-orders?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch('/api/purchase-orders', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({
             product_id: activePOProduct.value.id,
             supplier_id: activePOProduct.value.supplierId || 1,
@@ -1960,13 +1968,11 @@ Inventory Management Team`;
 
     const receivePurchaseOrder = async (poId) => {
       try {
-        const res = await fetch(`/api/purchase-orders/${poId}/receive?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch(`/api/purchase-orders/${poId}/receive`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          }
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          })
         });
         const data = await res.json();
         if (data.status === 'success') {
@@ -2038,13 +2044,11 @@ Inventory Management Team`;
     const applySafetyStock = async () => {
       if (!selectedSku.value) return;
       try {
-        const res = await fetch(`/api/products/${selectedSku.value.id}/safety-stock?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch(`/api/products/${selectedSku.value.id}/safety-stock`, {
           method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          },
+          headers: csrfHeaders({
+            'Content-Type': 'application/json'
+          }),
           body: JSON.stringify({ safety_stock: finalSafetyStock.value })
         });
         const data = await res.json();
@@ -2074,12 +2078,9 @@ Inventory Management Team`;
       }
       
       try {
-        const res = await fetch(`/api/transactions/${receiptId}?tenant_id=${activeTenantId.value}`, {
+        const res = await fetch(`/api/transactions/${receiptId}`, {
           method: 'DELETE',
-          headers: {
-            'Accept': 'application/json',
-            'X-Tenant-ID': activeTenantId.value
-          }
+          headers: csrfHeaders()
         });
         const data = await res.json();
         if (data.status === 'success') {
@@ -2125,13 +2126,11 @@ Inventory Management Team`;
       // Ingest all cached batches
       for (const payload of cached) {
         try {
-          const res = await fetch(`/api/products/ingest?tenant_id=${activeTenantId.value}`, {
+          const res = await fetch('/api/products/ingest', {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-              'X-Tenant-ID': activeTenantId.value
-            },
+            headers: csrfHeaders({
+              'Content-Type': 'application/json'
+            }),
             body: JSON.stringify(payload)
           });
           const data = await res.json();
@@ -2203,16 +2202,9 @@ Inventory Management Team`;
       await fetchActiveShift();
       await fetchPurchaseOrders();
 
-      // Listen to storage sync events across open tabs/panels
+      // Listen to settings sync events across open tabs/panels
       window.addEventListener('storage', async (event) => {
-        if (event.key === 'active_tenant_id' && event.newValue) {
-          if (event.newValue !== activeTenantId.value) {
-            activeTenantId.value = event.newValue;
-            const newurl = window.location.protocol + "//" + window.location.host + window.location.pathname + `?tenant_id=${event.newValue}`;
-            window.history.pushState({ path: newurl }, '', newurl);
-          }
-        }
-        if (event.key === 'active_tenant_id' || event.key === 'tenant_settings_updated') {
+        if (event.key === 'tenant_settings_updated') {
           await fetchActiveTenantSettings();
           await fetchSuppliers();
           await fetchLiveProducts();
@@ -2474,7 +2466,7 @@ Inventory Management Team`;
       barcodeModalProduct,
       barcodePrintQty,
       openBarcodeModal,
-      getBarcodeSVG,
+      getBarcodeData,
       topSellingProducts,
       slowMovingItems,
       skuSales,

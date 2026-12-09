@@ -54,18 +54,22 @@ class SupplierManagementTest extends TestCase
         ]);
 
         // Query list as Tenant 1
-        $response = $this->getJson('/api/suppliers', [
-            'X-Tenant-ID' => 'tenant_test_1'
-        ]);
+        $response = $this->withSession([
+            'tenant_id' => 'tenant_test_1',
+            'user_id' => 1,
+            'user_role' => 'owner',
+        ])->getJson('/api/suppliers');
 
         $response->assertStatus(200)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.name', 'Supplier for Tenant 1');
 
         // Query list as Tenant 2
-        $response = $this->getJson('/api/suppliers', [
-            'X-Tenant-ID' => 'tenant_test_2'
-        ]);
+        $response = $this->withSession([
+            'tenant_id' => 'tenant_test_2',
+            'user_id' => 2,
+            'user_role' => 'owner',
+        ])->getJson('/api/suppliers');
 
         $response->assertStatus(200)
             ->assertJsonCount(1, 'data')
@@ -82,9 +86,11 @@ class SupplierManagementTest extends TestCase
             'alert_channel' => 'WhatsApp'
         ];
 
-        $response = $this->postJson('/api/suppliers', $payload, [
-            'X-Tenant-ID' => 'tenant_test_1'
-        ]);
+        $response = $this->withSession([
+            'tenant_id' => 'tenant_test_1',
+            'user_id' => 1,
+            'user_role' => 'owner',
+        ])->postJson('/api/suppliers', $payload);
 
         $response->assertStatus(201)
             ->assertJson([

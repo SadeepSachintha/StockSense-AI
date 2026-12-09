@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>SaaS Admin Control Panel - StockSense AI</title>
   <link rel="stylesheet" href="/style.css?v={{ time() }}">
   <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
@@ -39,15 +40,18 @@
 
       <div class="sidebar-footer">
         <div style="display:flex;gap:0.5rem;width:100%">
-          <a href="/saas-admin/logout" class="btn-primary" style="flex:1;justify-content:center;font-size:0.75rem;gap:0.3rem;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.25);color:#fb7185">
-            <svg style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2" viewBox="0 0 24 24">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
-            </svg>
-            Logout
-          </a>
+          <form method="POST" action="/saas-admin/logout" style="flex:1;display:flex;">
+            @csrf
+            <button type="submit" class="btn-primary" style="flex:1;justify-content:center;font-size:0.75rem;gap:0.3rem;background:rgba(244,63,94,0.1);border:1px solid rgba(244,63,94,0.25);color:#fb7185">
+              <svg style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2" viewBox="0 0 24 24">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+              </svg>
+              Logout
+            </button>
+          </form>
         </div>
         <div style="margin-top:1rem;font-size:0.7rem;color:var(--text-muted);text-align:center">
-          Branded as a product of <a href="https://ss-labz.pages.dev/" target="_blank" style="color:var(--accent-purple);text-decoration:none;font-weight:600">SS Labz</a>
+          Branded as a product of <a href="https://ss-labz.pages.dev/" target="_blank" rel="noopener noreferrer" style="color:var(--accent-purple);text-decoration:none;font-weight:600">SS Labz</a>
         </div>
       </div>
     </aside>
@@ -227,7 +231,7 @@
               </div>
               <div style="margin-bottom:0.75rem">
                 <label style="font-size:0.7rem; color:var(--text-secondary); display:block; margin-bottom:0.25rem; text-transform:uppercase; font-weight:600">Security Password</label>
-                <input type="password" class="admin-input" v-model="newTenantUser.password" placeholder="••••••••" style="width:100%" required>
+                <input type="password" class="admin-input" v-model="newTenantUser.password" minlength="8" placeholder="••••••••" style="width:100%" required>
               </div>
               <div style="margin-bottom:1.25rem">
                 <label style="font-size:0.7rem; color:var(--text-secondary); display:block; margin-bottom:0.25rem; text-transform:uppercase; font-weight:600">Fulfillment Role</label>

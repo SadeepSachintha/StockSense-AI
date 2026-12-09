@@ -51,8 +51,10 @@ class SupplierPOTest extends TestCase
         ]);
 
         // 2. Act & Assert: Dispatch PO
-        $dispatchResponse = $this->withHeaders([
-            'X-Tenant-ID' => 'tenant_777'
+        $dispatchResponse = $this->withSession([
+            'tenant_id' => 'tenant_777',
+            'user_id' => 1,
+            'user_role' => 'owner',
         ])->postJson('/api/purchase-orders', [
             'product_id' => $product->id,
             'supplier_id' => $supplier->id,
@@ -72,16 +74,20 @@ class SupplierPOTest extends TestCase
         ]);
 
         // 3. Act & Assert: List POs
-        $listResponse = $this->withHeaders([
-            'X-Tenant-ID' => 'tenant_777'
+        $listResponse = $this->withSession([
+            'tenant_id' => 'tenant_777',
+            'user_id' => 1,
+            'user_role' => 'owner',
         ])->getJson('/api/purchase-orders');
 
         $listResponse->assertStatus(200);
         $listResponse->assertJsonFragment(['id' => $poId]);
 
         // 4. Act & Assert: Receive PO and replenish stock
-        $receiveResponse = $this->withHeaders([
-            'X-Tenant-ID' => 'tenant_777'
+        $receiveResponse = $this->withSession([
+            'tenant_id' => 'tenant_777',
+            'user_id' => 1,
+            'user_role' => 'owner',
         ])->postJson("/api/purchase-orders/{$poId}/receive");
 
         $receiveResponse->assertStatus(200);

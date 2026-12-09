@@ -51,8 +51,10 @@ class ForecastIntegrationTest extends TestCase
         ]);
 
         // 2. Act: Call the controller route with X-Tenant-ID header
-        $response = $this->withHeaders([
-            'X-Tenant-ID' => 'tenant_123'
+        $response = $this->withSession([
+            'tenant_id' => 'tenant_123',
+            'user_id' => 1,
+            'user_role' => 'owner',
         ])->getJson("/api/products/{$product->id}/forecast");
 
         // 3. Assert: Verify response metrics
@@ -97,8 +99,10 @@ class ForecastIntegrationTest extends TestCase
         ]);
 
         // 2. Act: Send daily transactions batch
-        $response = $this->withHeaders([
-            'X-Tenant-ID' => 'tenant_123'
+        $response = $this->withSession([
+            'tenant_id' => 'tenant_123',
+            'user_id' => 1,
+            'user_role' => 'owner',
         ])->postJson('/api/products/ingest', [
             'transactions' => [
                 [
@@ -152,7 +156,7 @@ class ForecastIntegrationTest extends TestCase
         ]);
 
         // Ingest transaction
-        $response = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $response = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'owner'])
             ->postJson('/api/products/ingest', [
                 'receipt_id' => 'TX-VOID-ME',
                 'discount_amount' => 5.00,
@@ -170,14 +174,14 @@ class ForecastIntegrationTest extends TestCase
         $response->assertStatus(200);
 
         // Fetch transaction history
-        $historyResponse = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $historyResponse = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'owner'])
             ->getJson('/api/transactions');
 
         $historyResponse->assertStatus(200);
         $historyResponse->assertJsonFragment(['id' => 'TX-VOID-ME']);
 
         // Void the transaction
-        $voidResponse = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $voidResponse = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'owner'])
             ->deleteJson('/api/transactions/TX-VOID-ME');
 
         $voidResponse->assertStatus(200);
@@ -216,8 +220,10 @@ class ForecastIntegrationTest extends TestCase
             'lead_time_days' => 3
         ]);
 
-        $response = $this->withHeaders([
-            'X-Tenant-ID' => 'tenant_123'
+        $response = $this->withSession([
+            'tenant_id' => 'tenant_123',
+            'user_id' => 1,
+            'user_role' => 'owner',
         ])->putJson("/api/products/{$product->id}/price", [
             'price' => 85.00
         ]);
@@ -256,8 +262,10 @@ class ForecastIntegrationTest extends TestCase
             'lead_time_days' => 3
         ]);
 
-        $response = $this->withHeaders([
-            'X-Tenant-ID' => 'tenant_123'
+        $response = $this->withSession([
+            'tenant_id' => 'tenant_123',
+            'user_id' => 1,
+            'user_role' => 'owner',
         ])->putJson("/api/products/{$product->id}/safety-stock", [
             'safety_stock' => 25
         ]);

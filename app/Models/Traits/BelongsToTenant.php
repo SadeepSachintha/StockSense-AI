@@ -16,8 +16,15 @@ trait BelongsToTenant
 
         static::creating(function ($model) {
             $tenantManager = app(TenantManager::class);
-            if ($tenantManager->hasTenant() && !isset($model->tenant_id)) {
+            if ($tenantManager->hasTenant()) {
+                // Always enforce active tenant context so mass-assigned tenant_id cannot override isolation.
                 $model->tenant_id = $tenantManager->getTenantId();
+            }
+        });
+
+        static::updating(function ($model) {
+            if ($model->isDirty('tenant_id') && $model->getOriginal('tenant_id') !== null) {
+                throw new \LogicException('Cannot reassign tenant_id on an existing tenant-scoped record.');
             }
         });
     }

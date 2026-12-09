@@ -85,27 +85,31 @@ file:///d:/xampp/htdocs/StockSense AI/prototype/index.html
 ```
 
 ### Step 2: Spin Up Infrastructure Services (Docker)
-Start Docker Desktop on your system, open your terminal, and run:
+Start Docker Desktop on your system, set the required credentials in your shell or `.env` (`POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD`), and run:
 ```bash
 docker compose up -d
 ```
-This runs PostgreSQL on port `5432`, Redis on `6379`, and the MinIO object console on `9001` (user/pass: `minioadmin`).
+This binds PostgreSQL (`127.0.0.1:5432`), password-protected Redis (`127.0.0.1:6379`), and MinIO (`127.0.0.1:9000` / console `127.0.0.1:9001`) strictly to loopback.
 
 ### Step 3: Run Database Migrations & Tests
-Verify Composer dependencies, run migrations, and execute the feature tests:
+Verify Composer dependencies, configure environment variables (including `SAAS_ADMIN_PASSWORD_HASH` for `/saas-admin/login`), run migrations, and execute the feature & security test suites:
 ```bash
 # Setup backend dependencies
 composer install
 
 # Copy environment template & generate keys (if needed)
-copy .env.example .env
+cp .env.example .env
 php artisan key:generate
 
-# Build database schemas
-php artisan migrate
+# Generate a bcrypt hash for SAAS_ADMIN_PASSWORD_HASH in .env
+php -r "echo password_hash('change-me-strong-password', PASSWORD_BCRYPT) . PHP_EOL;"
 
-# Run multi-tenancy tests
-php artisan test --filter=MultiTenantScopeTest
+# Build database schemas (and optionally seed local demo data)
+php artisan migrate
+php artisan db:seed
+
+# Run full test suite (including multi-tenancy and security hardening tests)
+php artisan test
 ```
 
 ### Step 4: Run the FastAPI Prediction Engine
@@ -157,10 +161,20 @@ If you are hosting the production or staging instances on Render and Neon:
 1. Create another **Web Service on Render** for the root folder of the project.
 2. Select the **PHP** or **Docker** runtime.
 3. Configure the environment variables to point to your Neon Database host.
-4. Set the `FORECAST_SERVICE_URL` variable to point to your Render FastAPI URL:
+4. Set the required service and security environment variables:
    ```text
    FORECAST_SERVICE_URL=https://stocksense-ml.onrender.com
+   FORECAST_SERVICE_API_KEY=your-shared-internal-secret
+   CORS_ALLOWED_ORIGINS=https://your-laravel-domain.onrender.com
+   SESSION_ENCRYPT=true
+   SESSION_SECURE_COOKIE=true
+   SAAS_ADMIN_USERNAME=admin
+   SAAS_ADMIN_PASSWORD_HASH=$2y$12$... # bcrypt hash
+   # Optional M2M API tokens (leave blank if unused)
+   STOCKSENSE_API_TOKEN=
+   STOCKSENSE_ADMIN_API_TOKEN=
    ```
+   *(Configure the matching `FORECAST_SERVICE_API_KEY` on the Render FastAPI service as well.)*
 5. Run remote console migrations:
    ```bash
    php artisan migrate --force
@@ -171,14 +185,15 @@ If you are hosting the production or staging instances on Render and Neon:
 ## 6. Live Production Dashboard Integration
 
 In the production cloud instance, the default Laravel welcome screen has been replaced with the **Live StockSense AI SaaS Dashboard**:
-* **Live Server Access:** Visiting `https://stocksense-ai-0g8t.onrender.com/?tenant_id=tenant_001` will display the interactive dashboard.
-* **Automatic Database Seeding:** The container automatically migrates and runs seeds idempotently on boot to populate a mock tenant (`tenant_001`), supplier, and demo products with 30 days of sales history.
+* **Authenticated Portal Access:** Store operators sign in at `/login` (scoped by `tenant_id`, username, and password), and platform administrators sign in at `/saas-admin/login` using the configured bcrypt hash (`SAAS_ADMIN_PASSWORD_HASH`). Query-string tenant switching (`/?tenant_id=...`) is disabled for security.
+* **Production Migrations:** The container runs `php artisan migrate --force` on boot without auto-seeding demo credentials into production databases.
 * **Live Cloud Interactivity:**
-  * `GET /api/products` retrieves stock levels directly from the Neon database.
-  * `GET /api/products/{id}/forecast` dispatches live inputs to the FastAPI regressor to map forecasting matrices and recalculate safety margins.
-  * **POS Checkout Terminal:** Exposes a full transactional cash register tab in the sidebar navigation. Cashiers can browse products, manage a cart with real-time tax/total adjustments, and checkout to write live transaction records and deduct inventory on the fly.
-  * **POS Ingestion Simulation:** Clicking the CSV uploader fires a live POST query to `/api/products/ingest`, writing sales transactions to PostgreSQL in real-time and raising stockout alerts if safety thresholds are violated.
-  * **Tenant CRUD Administration:** Exposes a secure RESTful API endpoint mapping (`/api/tenants`) to list, register, view, update, or terminate customer tenant subscription profiles (free, basic, premium) in the Neon cloud database.
+  * `GET /api/tenant/settings` returns active tenant metadata (`tax_rate`, `subscription_tier`, `status`) derived from the authenticated session context.
+  * `GET /api/products` retrieves stock levels directly from the Neon database, strictly scoped to the authenticated tenant.
+  * `GET /api/products/{id}/forecast` dispatches live inputs to the FastAPI regressor (authenticated via `X-Internal-API-Key`) to map forecasting matrices and recalculate safety margins.
+  * **POS Checkout Terminal:** Exposes a full transactional cash register tab in the sidebar navigation. Cashiers can browse products, manage a cart with real-time tax/total adjustments, and checkout to write live transaction records and deduct inventory atomically.
+  * **POS Ingestion Simulation:** Clicking the CSV uploader fires an authenticated, CSRF-protected `POST /api/products/ingest` request, writing sales transactions to PostgreSQL in real-time and raising stockout alerts if safety thresholds are violated.
+  * **Tenant CRUD Administration:** Exposes a SaaS-admin-only RESTful API (`/api/tenants` and `/api/tenants/{id}/users`) to list, register, view, update, or terminate customer tenant subscription profiles (free, basic, premium) and operator accounts.
 
 ---
 
@@ -270,3 +285,10 @@ Recently, StockSense AI underwent six core enterprise production upgrades:
 - **Sleek Reports Tab:** Implemented a fully functional Premium Executive Reports console featuring total sales revenue, Cost of Goods Sold (COGS), Gross Profit, Net Profit Margin (%), payment gateway shares (Cash vs. Card vs. QR Code), and a live Inventory Asset Valuation & Stock Ledger detailing product-level locked capital.
 - **Corporate Print Formatting:** Includes a dedicated printer action button with CSS `@media print` style sheets, formatting clean high-contrast black-and-white corporate statements optimized for tax filing and audits.
 - **Visual Enhancements:** Applied rich glassmorphism dark-theme overrides, neon indicator highlights, smooth scale-up hover animations, and customized calculator-styled counted cash inputs.
+
+### M. Security Hardening & Multi-Tenant Isolation
+- **Fail-Closed Multi-Tenancy & Queue Isolation:** `TenantScope` fails closed in HTTP contexts without an active tenant, `BelongsToTenant` forces the active `tenant_id` on creation and blocks reassignment on updates, and `AppServiceProvider` propagates and tears down `TenantManager` context across queued jobs.
+- **Server-Side Authentication, RBAC & CSRF:** All `/api/*` endpoints enforce session or bearer-token authentication (`tenant.auth` / `saas.admin`), `owner` vs. `cashier` role checks (`tenant.role:owner`), `VerifyApiCsrf` on state-changing browser API calls, session regeneration on login, and `POST`-only logout routes (`/logout`, `/saas-admin/logout`).
+- **Cross-Tenant IDOR & Concurrency Protection:** Foreign references (`supplier_id`, `product_id`, `shift_id`) are validated against the active `tenant_id`, and stock deduction / PO receipt run inside `DB::transaction` with `lockForUpdate()`.
+- **Rate Limiting, Headers & XSS Elimination:** Added throttling for login (`5/min`), API (`60/min`), and ML forecasts (`15/min`), restrictive `config/cors.php`, encrypted/secure session cookie defaults, HTTP security headers (`SecurityHeaders`), declarative SVG barcode rendering (zero `v-html` sinks), and `@js(...)` Blade serialization.
+- **Security Regression Suite:** Added `tests/Feature/SecurityHardeningTest.php` covering auth gates, RBAC, IDOR prevention, XSS SKU validation, admin login throttling, and queue context teardown.

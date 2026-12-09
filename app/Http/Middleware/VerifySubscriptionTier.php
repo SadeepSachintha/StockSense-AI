@@ -2,10 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Tenant;
+use App\Services\TenantManager;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use App\Models\Tenant;
 
 class VerifySubscriptionTier
 {
@@ -19,38 +20,31 @@ class VerifySubscriptionTier
      */
     public function handle(Request $request, Closure $next, string $requiredTier): Response
     {
-        // Resolve tenant ID
-        $tenantId = session('tenant_id') 
-            ?? $request->header('X-Tenant-ID')
-            ?? $request->query('tenant_id');
+        $tenantManager = app(TenantManager::class);
+        $tenant = $request->attributes->get('tenant')
+            ?? ($tenantManager->hasTenant() ? Tenant::find($tenantManager->getTenantId()) : null);
 
-        if (!$tenantId) {
-            return $next($request);
-        }
-
-        $tenant = Tenant::find($tenantId);
-        if (!$tenant) {
-            return $next($request);
+        if (!$tenant || $tenant->status === 'suspended') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Valid active tenant subscription context is required.',
+            ], 403);
         }
 
         $tier = $tenant->subscription_tier;
 
-        if ($requiredTier === 'basic') {
-            if (!in_array($tier, ['basic', 'premium'])) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'This action requires a Basic or Premium subscription.'
-                ], 403);
-            }
+        if ($requiredTier === 'basic' && !in_array($tier, ['basic', 'premium'], true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'This action requires a Basic or Premium subscription.',
+            ], 403);
         }
 
-        if ($requiredTier === 'premium') {
-            if ($tier !== 'premium') {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'This action requires a Premium subscription.'
-                ], 403);
-            }
+        if ($requiredTier === 'premium' && $tier !== 'premium') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'This action requires a Premium subscription.',
+            ], 403);
         }
 
         return $next($request);

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
-use Illuminate\Http\Request;
+use App\Services\TenantManager;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 class ProductForecastController extends Controller
 {
@@ -18,7 +21,7 @@ class ProductForecastController extends Controller
         $products = Product::with('supplier')->get();
         return response()->json([
             'status' => 'success',
-            'data' => $products
+            'data' => $products,
         ]);
     }
 
@@ -28,11 +31,15 @@ class ProductForecastController extends Controller
      */
     public function showForecast(Request $request, string $id): JsonResponse
     {
+        $validated = $request->validate([
+            'price_change_percent' => 'nullable|numeric|between:-50,100',
+        ]);
+
         $product = Product::findOrFail($id);
 
         // Aggregate daily transactions for the last 30 days
         $history = $product->posTransactions()
-            ->select(DB::raw("DATE(transaction_date) as date"), DB::raw("SUM(quantity) as total_qty"))
+            ->select(DB::raw('DATE(transaction_date) as date'), DB::raw('SUM(quantity) as total_qty'))
             ->groupBy('date')
             ->orderBy('date', 'desc')
             ->limit(30)
@@ -48,17 +55,23 @@ class ProductForecastController extends Controller
         }
 
         // Target API URL from config
-        $apiUrl = config('services.predictor.url', 'http://127.0.0.1:8000') . '/predict';
+        $apiUrl = rtrim((string) config('services.predictor.url', 'http://127.0.0.1:8000'), '/') . '/predict';
+        $apiKey = (string) config('services.predictor.api_key', '');
 
         try {
+            $http = Http::timeout(35);
+            if ($apiKey !== '') {
+                $http = $http->withHeaders(['X-Internal-API-Key' => $apiKey]);
+            }
+
             // Call FastAPI prediction engine (increased timeout to 35 seconds to accommodate free tier cold-starts)
-            $response = Http::timeout(35)->post($apiUrl, [
+            $response = $http->post($apiUrl, [
                 'sku_id' => $product->sku,
                 'sales_history' => array_map('floatval', $history),
-                'price' => (float)$product->price,
-                'elasticity' => (float)$product->elasticity,
-                'price_change_percent' => (float)$request->query('price_change_percent', 0.0),
-                'lead_time_days' => (int)$product->lead_time_days,
+                'price' => (float) $product->price,
+                'elasticity' => (float) $product->elasticity,
+                'price_change_percent' => (float) ($validated['price_change_percent'] ?? 0.0),
+                'lead_time_days' => (int) $product->lead_time_days,
             ]);
 
             if ($response->successful()) {
@@ -66,8 +79,8 @@ class ProductForecastController extends Controller
 
                 // Update product stats with latest ML calculations
                 $product->update([
-                    'safety_stock' => (int)$data['safety_stock'],
-                    'wmape' => (float)$data['wmape'],
+                    'safety_stock' => (int) $data['safety_stock'],
+                    'wmape' => (float) $data['wmape'],
                 ]);
 
                 return response()->json([
@@ -77,19 +90,28 @@ class ProductForecastController extends Controller
                     'safety_stock' => $data['safety_stock'],
                     'reorder_point' => $data['reorder_point'],
                     'wmape' => $data['wmape'],
-                    'message' => 'Forecast retrieved from LightGBM engine.'
+                    'message' => 'Forecast retrieved from LightGBM engine.',
                 ]);
             }
 
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Failed to resolve forecast from prediction engine. Status code: ' . $response->status()
-            ], 502);
+            Log::warning('Forecast predictor returned non-success status', [
+                'product_id' => $product->id,
+                'status' => $response->status(),
+            ]);
 
-        } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Connection to prediction service failed: ' . $e->getMessage()
+                'message' => 'Failed to resolve forecast from prediction engine.',
+            ], 502);
+        } catch (\Exception $e) {
+            Log::error('Forecast prediction service exception', [
+                'product_id' => $product->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Forecasting service is temporarily unavailable.',
             ], 503);
         }
     }
@@ -99,23 +121,24 @@ class ProductForecastController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $tenantId = session('tenant_id') ?? $request->header('X-Tenant-ID') ?? 'tenant_001';
+        $tenantId = app(TenantManager::class)->getTenantIdOrFail();
+        $scopedSupplierRule = Rule::exists('suppliers', 'id')->where('tenant_id', $tenantId);
 
         // Check if bulk array is provided
         if ($request->has('products') && is_array($request->input('products'))) {
             $validated = $request->validate([
-                'products' => 'required|array|min:1',
-                'products.*.sku' => 'required|string',
-                'products.*.name' => 'required|string',
-                'products.*.category' => 'required|string',
+                'products' => 'required|array|min:1|max:500',
+                'products.*.sku' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9._\-\/\s]+$/'],
+                'products.*.name' => 'required|string|max:255',
+                'products.*.category' => 'required|string|max:100',
                 'products.*.price' => 'required|numeric|min:0.01',
                 'products.*.current_stock' => 'required|integer|min:0',
                 'products.*.safety_stock' => 'required|integer|min:0',
                 'products.*.max_stock' => 'required|integer|min:1',
                 'products.*.reorder_qty' => 'required|integer|min:1',
-                'products.*.lead_time_days' => 'required|integer|min:1',
-                'products.*.supplier_id' => 'required|exists:suppliers,id',
-                'products.*.elasticity' => 'nullable|numeric',
+                'products.*.lead_time_days' => 'required|integer|min:1|max:365',
+                'products.*.supplier_id' => ['required', $scopedSupplierRule],
+                'products.*.elasticity' => 'nullable|numeric|between:-20,20',
             ]);
 
             $created = [];
@@ -141,7 +164,7 @@ class ProductForecastController extends Controller
                             'reorder_qty' => $prod['reorder_qty'],
                             'lead_time_days' => $prod['lead_time_days'],
                             'supplier_id' => $prod['supplier_id'],
-                            'elasticity' => $prod['elasticity']
+                            'elasticity' => $prod['elasticity'],
                         ]);
                         $created[] = $existing->load('supplier');
                     } else {
@@ -152,32 +175,37 @@ class ProductForecastController extends Controller
                 DB::commit();
             } catch (\Exception $e) {
                 DB::rollBack();
+                Log::error('Batch product creation failed', [
+                    'tenant_id' => $tenantId,
+                    'error' => $e->getMessage(),
+                ]);
+
                 return response()->json([
                     'status' => 'error',
-                    'message' => 'Batch creation failed: ' . $e->getMessage()
+                    'message' => 'Batch creation failed.',
                 ], 500);
             }
 
             return response()->json([
                 'status' => 'success',
                 'message' => 'Batch product list registered successfully.',
-                'data' => $created
+                'data' => $created,
             ], 201);
         }
 
         // Single product logic
         $validated = $request->validate([
-            'sku' => 'required|string',
-            'name' => 'required|string',
-            'category' => 'required|string',
+            'sku' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9._\-\/\s]+$/'],
+            'name' => 'required|string|max:255',
+            'category' => 'required|string|max:100',
             'price' => 'required|numeric|min:0.01',
             'current_stock' => 'required|integer|min:0',
             'safety_stock' => 'required|integer|min:0',
             'max_stock' => 'required|integer|min:1',
             'reorder_qty' => 'required|integer|min:1',
-            'lead_time_days' => 'required|integer|min:1',
-            'supplier_id' => 'required|exists:suppliers,id',
-            'elasticity' => 'nullable|numeric',
+            'lead_time_days' => 'required|integer|min:1|max:365',
+            'supplier_id' => ['required', $scopedSupplierRule],
+            'elasticity' => 'nullable|numeric|between:-20,20',
         ]);
 
         if (!isset($validated['elasticity'])) {
@@ -199,13 +227,13 @@ class ProductForecastController extends Controller
                 'reorder_qty' => $validated['reorder_qty'],
                 'lead_time_days' => $validated['lead_time_days'],
                 'supplier_id' => $validated['supplier_id'],
-                'elasticity' => $validated['elasticity']
+                'elasticity' => $validated['elasticity'],
             ]);
 
             return response()->json([
                 'status' => 'success',
                 'message' => 'Product stock replenished and catalog details updated.',
-                'data' => $existing->load('supplier')
+                'data' => $existing->load('supplier'),
             ], 200);
         }
 
@@ -214,7 +242,7 @@ class ProductForecastController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Product added to POS catalog successfully.',
-            'data' => $product->load('supplier')
+            'data' => $product->load('supplier'),
         ], 201);
     }
 
@@ -234,7 +262,7 @@ class ProductForecastController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Product stock replenished successfully.',
-            'data' => $product->load('supplier')
+            'data' => $product->load('supplier'),
         ]);
     }
 
@@ -250,13 +278,13 @@ class ProductForecastController extends Controller
         ]);
 
         $product->update([
-            'price' => $validated['price']
+            'price' => $validated['price'],
         ]);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Product price updated successfully.',
-            'data' => $product
+            'data' => $product,
         ]);
     }
 
@@ -272,13 +300,13 @@ class ProductForecastController extends Controller
         ]);
 
         $product->update([
-            'safety_stock' => $validated['safety_stock']
+            'safety_stock' => $validated['safety_stock'],
         ]);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Product safety stock threshold updated successfully.',
-            'data' => $product
+            'data' => $product,
         ]);
     }
 }

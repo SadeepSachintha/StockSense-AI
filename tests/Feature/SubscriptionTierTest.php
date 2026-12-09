@@ -68,12 +68,12 @@ class SubscriptionTierTest extends TestCase
         ]);
 
         // 2. Act & Assert: Basic route blocks Free tenant
-        $response1 = $this->withSession(['tenant_id' => 'tenant_free'])
+        $response1 = $this->withSession(['tenant_id' => 'tenant_free', 'user_id' => 1, 'user_role' => 'owner'])
             ->putJson("/api/products/{$product->id}/price", ['price' => 12.00]);
         $response1->assertStatus(403);
 
         // 3. Act & Assert: Premium route blocks Free tenant
-        $response2 = $this->withSession(['tenant_id' => 'tenant_free'])
+        $response2 = $this->withSession(['tenant_id' => 'tenant_free', 'user_id' => 1, 'user_role' => 'owner'])
             ->getJson("/api/products/{$product->id}/forecast");
         $response2->assertStatus(403);
     }
@@ -101,12 +101,12 @@ class SubscriptionTierTest extends TestCase
         ]);
 
         // 2. Act & Assert: Basic route succeeds for Basic tenant
-        $response1 = $this->withSession(['tenant_id' => 'tenant_basic'])
+        $response1 = $this->withSession(['tenant_id' => 'tenant_basic', 'user_id' => 1, 'user_role' => 'owner'])
             ->putJson("/api/products/{$product->id}/price", ['price' => 12.00]);
         $response1->assertStatus(200);
 
         // 3. Act & Assert: Premium route blocks Basic tenant
-        $response2 = $this->withSession(['tenant_id' => 'tenant_basic'])
+        $response2 = $this->withSession(['tenant_id' => 'tenant_basic', 'user_id' => 1, 'user_role' => 'owner'])
             ->getJson("/api/products/{$product->id}/forecast");
         $response2->assertStatus(403);
     }
@@ -145,13 +145,13 @@ class SubscriptionTierTest extends TestCase
         ]);
 
         // 2. Act & Assert: Basic route succeeds for Premium tenant
-        $response1 = $this->withSession(['tenant_id' => 'tenant_premium'])
+        $response1 = $this->withSession(['tenant_id' => 'tenant_premium', 'user_id' => 1, 'user_role' => 'owner'])
             ->putJson("/api/products/{$product->id}/price", ['price' => 12.00]);
         $response1->assertStatus(200);
 
         // 3. Act & Assert: Premium route succeeds for Premium tenant
         // (FastAPI returns fake forecast data in test environment)
-        $response2 = $this->withSession(['tenant_id' => 'tenant_premium'])
+        $response2 = $this->withSession(['tenant_id' => 'tenant_premium', 'user_id' => 1, 'user_role' => 'owner'])
             ->getJson("/api/products/{$product->id}/forecast");
         $response2->assertStatus(200);
     }

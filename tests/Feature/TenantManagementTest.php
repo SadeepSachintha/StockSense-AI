@@ -21,7 +21,7 @@ class TenantManagementTest extends TestCase
             'status' => 'active'
         ]);
 
-        $response = $this->getJson('/api/tenants');
+        $response = $this->withSession(['admin_logged_in' => true])->getJson('/api/tenants');
 
         $response->assertStatus(200)
             ->assertJsonStructure([
@@ -44,7 +44,7 @@ class TenantManagementTest extends TestCase
             'tax_rate' => 15.00
         ];
 
-        $response = $this->postJson('/api/tenants', $payload);
+        $response = $this->withSession(['admin_logged_in' => true])->postJson('/api/tenants', $payload);
 
         $response->assertStatus(201)
             ->assertJson([
@@ -70,7 +70,7 @@ class TenantManagementTest extends TestCase
             'status' => 'active'
         ]);
 
-        $response = $this->getJson("/api/tenants/{$tenant->id}");
+        $response = $this->withSession(['admin_logged_in' => true])->getJson("/api/tenants/{$tenant->id}");
 
         $response->assertStatus(200)
             ->assertJson([
@@ -99,7 +99,7 @@ class TenantManagementTest extends TestCase
             'tax_rate' => 0.00
         ];
 
-        $response = $this->putJson("/api/tenants/{$tenant->id}", $payload);
+        $response = $this->withSession(['admin_logged_in' => true])->putJson("/api/tenants/{$tenant->id}", $payload);
 
         $response->assertStatus(200)
             ->assertJson([
@@ -126,7 +126,7 @@ class TenantManagementTest extends TestCase
             'status' => 'active'
         ]);
 
-        $response = $this->deleteJson("/api/tenants/{$tenant->id}");
+        $response = $this->withSession(['admin_logged_in' => true])->deleteJson("/api/tenants/{$tenant->id}");
 
         $response->assertStatus(200)
             ->assertJson([

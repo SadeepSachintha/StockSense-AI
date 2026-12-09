@@ -18,6 +18,9 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/stocksense_db
+*.sqlite
+*.sqlite3
 /vendor
 Homestead.json
 Homestead.yaml

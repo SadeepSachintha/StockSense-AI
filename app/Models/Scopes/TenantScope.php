@@ -18,6 +18,9 @@ class TenantScope implements Scope
 
         if ($tenantManager->hasTenant()) {
             $builder->where($model->getTable() . '.tenant_id', $tenantManager->getTenantId());
+        } elseif (!app()->runningInConsole()) {
+            // Fail closed in HTTP context when no tenant context is active.
+            $builder->whereRaw('1 = 0');
         }
     }
 }

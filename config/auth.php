@@ -114,4 +114,20 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | SaaS Platform Administrator Credentials
+    |--------------------------------------------------------------------------
+    |
+    | Credentials are loaded from environment variables rather than hardcoded
+    | in route closures. Set SAAS_ADMIN_PASSWORD_HASH using `php artisan tinker`
+    | or `password_hash(..., PASSWORD_BCRYPT)`.
+    |
+    */
+
+    'admin' => [
+        'username' => env('SAAS_ADMIN_USERNAME', 'admin'),
+        'password_hash' => env('SAAS_ADMIN_PASSWORD_HASH'),
+    ],
+
 ];

@@ -38,25 +38,25 @@ class POSShiftTest extends TestCase
         ]);
 
         // Verify there is no active shift initial status
-        $resActive = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $resActive = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'cashier'])
             ->getJson('/api/shifts/active');
         $resActive->assertStatus(200);
         $resActive->assertJsonFragment(['status' => 'no_active_shift']);
 
         // 2. Act: Open shift with float 5,000
-        $resOpen = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $resOpen = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'cashier'])
             ->postJson('/api/shifts/open', ['opening_float' => 5000.00]);
         $resOpen->assertStatus(200);
         $resOpen->assertJsonFragment(['status' => 'success']);
 
         // Assert double-open fails
-        $resOpenDouble = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $resOpenDouble = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'cashier'])
             ->postJson('/api/shifts/open', ['opening_float' => 1000.00]);
         $resOpenDouble->assertStatus(400);
 
         // 3. Act: Process checkouts with cash and card
         // Checkout 1: Cash sale of 2 items (LKR 3,000)
-        $resCheckout1 = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $resCheckout1 = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'cashier'])
             ->postJson('/api/products/ingest', [
                 'receipt_id' => 'TX-CASH-01',
                 'discount_amount' => 0.00,
@@ -74,7 +74,7 @@ class POSShiftTest extends TestCase
         $resCheckout1->assertStatus(200);
 
         // Checkout 2: Card sale of 1 item (LKR 1,500)
-        $resCheckout2 = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $resCheckout2 = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'cashier'])
             ->postJson('/api/products/ingest', [
                 'receipt_id' => 'TX-CARD-01',
                 'discount_amount' => 0.00,
@@ -92,7 +92,7 @@ class POSShiftTest extends TestCase
         $resCheckout2->assertStatus(200);
 
         // Verify active shift parameters
-        $resActive2 = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $resActive2 = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'cashier'])
             ->getJson('/api/shifts/active');
         $resActive2->assertStatus(200);
         $resActive2->assertJsonFragment([
@@ -104,7 +104,7 @@ class POSShiftTest extends TestCase
         ]);
 
         // 4. Act: Close shift with counted cash 7,950 (short by 50)
-        $resClose = $this->withHeaders(['X-Tenant-ID' => 'tenant_123'])
+        $resClose = $this->withSession(['tenant_id' => 'tenant_123', 'user_id' => 1, 'user_role' => 'cashier'])
             ->postJson('/api/shifts/close', ['actual_cash' => 7950.00]);
         $resClose->assertStatus(200);
         

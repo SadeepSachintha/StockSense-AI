@@ -131,7 +131,6 @@
             id="passwordInput"
             class="admin-input" 
             placeholder="••••••••" 
-            value="admin123"
             style="width:100%;box-sizing:border-box;padding-right:2.5rem" 
             required
           >
@@ -150,18 +149,8 @@
     </form>
 
     <div style="margin-top:1.75rem;padding-top:1.5rem;border-top:1px dashed rgba(255,255,255,0.08);text-align:center">
-      <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;margin-bottom:0.75rem;text-transform:uppercase;letter-spacing:0.03em;">Quick Demo Pre-fills</div>
-      <div style="display:flex;justify-content:center;margin-bottom:1.25rem;">
-        <button type="button" class="demo-pill" onclick="preFillDemo()">
-          <svg style="width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2" viewBox="0 0 24 24">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-            <circle cx="12" cy="7" r="4"/>
-          </svg>
-          Administrator Account
-        </button>
-      </div>
       <div style="font-size:0.7rem;color:var(--text-muted)">
-        A product of <a href="https://ss-labz.pages.dev/" target="_blank" style="color:var(--accent-purple);text-decoration:none;font-weight:600;transition:color 0.2s;" onmouseover="this.style.color='#f43f5e'" onmouseout="this.style.color='#8b5cf6'">SS Labz</a>
+        A product of <a href="https://ss-labz.pages.dev/" target="_blank" rel="noopener noreferrer" style="color:var(--accent-purple);text-decoration:none;font-weight:600;transition:color 0.2s;" onmouseover="this.style.color='#f43f5e'" onmouseout="this.style.color='#8b5cf6'">SS Labz</a>
       </div>
     </div>
   </div>
@@ -187,22 +176,6 @@
         `;
       }
     });
-
-    // Pre-fill Demo Credentials Helper
-    function preFillDemo() {
-      const userField = document.getElementById('usernameInput');
-      const passField = document.getElementById('passwordInput');
-
-      userField.value = 'admin';
-      passField.value = 'admin123';
-
-      // Visual highlight outline flash
-      [userField, passField].forEach(field => {
-        field.classList.remove('flash-highlight');
-        void field.offsetWidth; // trigger reflow
-        field.classList.add('flash-highlight');
-      });
-    }
   </script>
 </body>
 </html>
